@@ -38,12 +38,12 @@ type Diff[C any] struct {
 // on invalid configuration or the first mismatch (with its 1-based step).
 func (d Diff[C]) Run(tb testing.TB) {
 	tb.Helper()
-	tb.Logf("scaletest.Diff: seed=%d", d.Seed)
+	tb.Logf("scaletest: Diff: seed=%d", d.Seed)
 	if d.Gen == nil || d.Incremental == nil || d.Full == nil || d.Compare == nil {
-		tb.Fatal("scaletest.Diff: Gen, Incremental, Full and Compare are required")
+		tb.Fatal("scaletest: Diff: Gen, Incremental, Full and Compare are required")
 	}
 	if d.Steps < 0 || d.MaxBatch < 0 || d.Every < 0 {
-		tb.Fatal("scaletest.Diff: Steps, MaxBatch and Every must be nonnegative")
+		tb.Fatal("scaletest: Diff: Steps, MaxBatch and Every must be nonnegative")
 	}
 	if d.Steps == 0 {
 		d.Steps = 10_000
@@ -74,7 +74,7 @@ func (d Diff[C]) Run(tb testing.TB) {
 		step := i + 1
 		if step%d.Every == 0 || step == d.Steps {
 			if err := d.Compare(); err != nil {
-				tb.Fatalf("scaletest.Diff: seed=%d step=%d: %v", d.Seed, step, err)
+				tb.Fatalf("scaletest: Diff: seed=%d step=%d: %v", d.Seed, step, err)
 			}
 		}
 	}

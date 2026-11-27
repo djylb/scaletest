@@ -20,7 +20,7 @@ func TestDiffReplay(t *testing.T) {
 		Diff[int]{
 			Seed: seed, Steps: 7, Every: 3, MaxBatch: 4,
 			Gen: func(r *rand.Rand) int {
-				if len(rec.logs) != 1 || rec.logs[0] != fmt.Sprintf("scaletest.Diff: seed=%d", seed) {
+				if len(rec.logs) != 1 || rec.logs[0] != fmt.Sprintf("scaletest: Diff: seed=%d", seed) {
 					t.Fatal("missing replay seed before generation", rec.logs)
 				}
 				return 1 + r.IntN(100)
@@ -106,7 +106,7 @@ func TestDiffDefaultsAndValidation(t *testing.T) {
 		invalid := d
 		edit(&invalid)
 		rec := &recorder{TB: t}
-		wantFatal(t, "scaletest.Diff:", func() { invalid.Run(rec) })
+		wantFatal(t, "scaletest: Diff:", func() { invalid.Run(rec) })
 		if len(rec.logs) != 1 || !strings.Contains(rec.logs[0], "seed=0") {
 			t.Fatal(rec.logs)
 		}

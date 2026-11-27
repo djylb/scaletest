@@ -18,27 +18,28 @@ import (
 )
 
 func TestLookupGrowth(t *testing.T) {
-	scaletest.AssertScalingOp(t, func(n int) func() {
+	scaletest.AssertScalingPrepared(t, func(n int) func() {
 		table := make([]int, n)
 		return func() { table[n/2]++ }
-	}, 16, 4096, scaletest.Scaling{})
+	}, scaletest.Options{Small: 16, Large: 4096})
 }
 ```
 
-`AssertScalingOp` prepares each size once and repeatedly measures its returned operation. Arrange for the operation to remain meaningful on every call. Use `t.Cleanup` for any resources acquired during setup. `AssertScaling` takes a `func(n int)` when the entire operation should be measured. The test log records both sizes, call counts, allocations, bytes and mean elapsed time. Use `go test -v` to see successful samples.
+`AssertScalingPrepared` prepares each size once and repeatedly measures its returned operation. Arrange for the operation to remain meaningful on every call. Use `t.Cleanup` for any resources acquired during setup. `AssertScaling` takes a `func(n int)` when the entire operation should be measured; it is `AssertScalingPrepared` with an empty preparation step. The test log records both sizes, call counts, allocations, bytes and mean elapsed time. Use `go test -v` to see successful samples.
 
-A `Bound` permits a large cost up to `smallCost × (Factor + Log × log2(largeSize / smallSize)) + Abs`. Set `Abs` in the units of the measured cost. Both sizes must be positive and the large size must exceed the small one.
+A `Bound` permits a large cost up to `smallCost × (Factor + Log × log2(largeSize / smallSize)) + Abs`. Set `Abs` in the units of the measured cost. `Options.Small` and `Options.Large` are required: both must be positive and `Large` must exceed `Small`.
 
-| `Scaling` field | Default and meaning |
+| `Options` field | Default and meaning |
 | --- | --- |
 | `Allocs` | Allocation count per call. Defaults to `Factor: 2, Log: 1, Abs: 16`. |
+| `Small`, `Large` | The two measured sizes. Required. |
 | `Bytes` | Set a bound to check allocated bytes per call. |
 | `TimeCheck`, `Time` | Enable to check elapsed nanoseconds per call. The default time bound has `Factor: 4, Log: 2`. |
-| `MinTime`, `Runs` | Sample for at least 50 ms by default. Set a positive duration or an exact call count. |
+| `Sampling` | `MinTime` or `Runs`. Samples for at least 50 ms by default. Set a positive duration or an exact call count, not both. |
 
-An explicit `&scaletest.Bound{}` requires zero cost. Coefficients must be finite and nonnegative. Timing is opt-in because scheduler load and timer resolution affect elapsed time. For a coarse timer, select a sample duration long enough to cover many ticks. A fixed call count is useful for expensive operations.
+A nil bound uses the default; an explicit `&scaletest.Bound{}` requires zero cost. Coefficients must be finite and nonnegative. Timing is opt-in because scheduler load and timer resolution affect elapsed time. For a coarse timer, select a sample duration long enough to cover many ticks. A fixed call count is useful for expensive operations.
 
-`Measure(tb, op, minTime)` returns a `Cost` for one operation. A zero duration runs it once. `HeapAlloc()` returns a signed heap byte count after two garbage collections. Subtract two samples to estimate retained memory and call `runtime.KeepAlive` after the second sample for any objects whose lifetime matters. A negative delta can mean that other objects were collected between samples.
+`Measure(tb, op, sampling)` returns a `Cost` for one operation with the same `Sampling` rules; `Sampling{Runs: 1}` runs it once. `HeapAlloc()` returns a signed heap byte count after two garbage collections. Subtract two samples to estimate retained memory and call `runtime.KeepAlive` after the second sample for any objects whose lifetime matters. A negative delta can mean that other objects were collected between samples.
 
 Allocation counters and heap samples cover the whole process. Run measurements on the test or benchmark goroutine with unrelated work idle. `Measure` and both assertions reject a parallel test or ancestor. Calling `t.Parallel()` later in the same test also fails. Use elapsed-time sampling with a clock that advances while the operation runs.
 

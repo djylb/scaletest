@@ -42,14 +42,14 @@ func ExampleDiff_Run() {
 	// Output: true
 }
 
-func ExampleAssertScalingOp() {
+func ExampleAssertScalingPrepared() {
 	// Allocate the table once per size and measure only its updates.
 	result := testing.Benchmark(func(b *testing.B) {
 		b.Helper()
-		scaletest.AssertScalingOp(b, func(n int) func() {
+		scaletest.AssertScalingPrepared(b, func(n int) func() {
 			table := make([]int, n)
 			return func() { table[n/2]++ }
-		}, 16, 4096, scaletest.Scaling{Runs: 32})
+		}, scaletest.Options{Small: 16, Large: 4096, Sampling: scaletest.Sampling{Runs: 32}})
 	})
 	fmt.Println(result.N > 0)
 	// Output: true
@@ -59,7 +59,7 @@ func ExampleMeasure() {
 	var cost scaletest.Cost
 	testing.Benchmark(func(b *testing.B) {
 		b.Helper()
-		cost = scaletest.Measure(b, func() {}, 0)
+		cost = scaletest.Measure(b, func() {}, scaletest.Sampling{Runs: 1})
 	})
 	fmt.Println(cost.Calls)
 	// Output: 1
