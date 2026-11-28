@@ -66,7 +66,7 @@ func AssertScalingPrepared(tb testing.TB, prepare func(n int) func(), o Options)
 	if prepare == nil {
 		tb.Fatal("scaletest: prepare is required")
 	}
-	o.Sampling = o.Sampling.resolve(tb)
+	o.Sampling = o.resolve(tb)
 	if o.Allocs == nil {
 		const factor, logSlope, slack = 2, 1, 16
 		o.Allocs = &Bound{Factor: factor, Log: logSlope, Abs: slack}

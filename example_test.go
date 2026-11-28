@@ -49,7 +49,7 @@ func ExampleAssertScalingPrepared() {
 		scaletest.AssertScalingPrepared(b, func(n int) func() {
 			table := make([]int, n)
 			return func() { table[n/2]++ }
-		}, scaletest.Options{Small: 16, Large: 4096, Sampling: scaletest.Sampling{Runs: 32}})
+		}, scaletest.Options{Small: 16, Large: 4096, Runs: 32})
 	})
 	fmt.Println(result.N > 0)
 	// Output: true

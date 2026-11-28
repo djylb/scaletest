@@ -49,12 +49,12 @@ func TestScalingGrowth(t *testing.T) {
 	}
 	rec := &recorder{TB: t}
 	wantFatal(t, "allocs/op", func() {
-		AssertScalingPrepared(rec, prepare, Options{Small: small, Large: large, Sampling: Sampling{Runs: 16}})
+		AssertScalingPrepared(rec, prepare, Options{Small: small, Large: large, Runs: 16})
 	})
 	if len(rec.logs) != 2 || !strings.Contains(rec.logs[1], "n=128:") || !strings.Contains(rec.logs[0], "(16 calls)") {
 		t.Fatal(rec.logs)
 	}
-	AssertScalingPrepared(t, prepare, Options{Small: small, Large: large, Allocs: &Bound{Factor: 64, Abs: 16}, Sampling: Sampling{Runs: 16}})
+	AssertScalingPrepared(t, prepare, Options{Small: small, Large: large, Allocs: &Bound{Factor: 64, Abs: 16}, Runs: 16})
 	var sizes []int
 	AssertScalingPrepared(t, func(n int) func() {
 		sizes = append(sizes, n)
@@ -116,7 +116,7 @@ func TestBadMeasurements(t *testing.T) {
 				return func() {}
 			}
 			return nil
-		}, Options{Small: 1, Large: 2, Sampling: Sampling{Runs: 1}})
+		}, Options{Small: 1, Large: 2, Runs: 1})
 	})
 	wantFatal(t, "operation", func() { Measure(rec, nil, Sampling{}) })
 }
