@@ -117,42 +117,115 @@ func TestDiffDefaultsAndValidation(t *testing.T) {
 }
 
 func TestDiffClonesReusedGeneratorStorage(t *testing.T) {
-	checkDiffClones(t, 0, 4)
+	checkDiffClones(t, 0, 10, 1, 4)
 }
 
 func FuzzDiffClones(f *testing.F) {
-	f.Add(uint64(0), uint8(3))
-	f.Add(uint64(313), uint8(7))
-	f.Fuzz(func(t *testing.T, seed uint64, width uint8) {
-		const maxBatch = 8
-		checkDiffClones(t, seed, 1+int(width)%maxBatch)
+	f.Add(uint64(0), uint8(9), uint8(0), uint8(3))
+	f.Add(uint64(313), uint8(9), uint8(0), uint8(7))
+	f.Add(uint64(0), uint8(7), uint8(3), uint8(4))
+	f.Add(uint64(321), uint8(31), uint8(11), uint8(1))
+	f.Fuzz(func(t *testing.T, seed uint64, stepByte, everyByte, batchByte uint8) {
+		const maxSteps, maxEvery, maxBatch = 64, 16, 8
+		steps, every, width := 1+int(stepByte%maxSteps), 1+int(everyByte%maxEvery), 1+int(batchByte%maxBatch)
+		first := checkDiffClones(t, seed, steps, every, width)
+		replay := checkDiffClones(t, seed, steps, every, width)
+		if !slices.EqualFunc(first, replay, slices.Equal[[]int]) {
+			t.Fatal("same seed and configuration produced different batches")
+		}
 	})
 }
 
-func checkDiffClones(t *testing.T, seed uint64, maxBatch int) {
+func checkDiffClones(t *testing.T, seed uint64, steps, every, maxBatch int) [][]int {
 	t.Helper()
-	var generated int
 	var scratch [1]int
+	var generated, checks []int
 	var retained [][]int
+	var batches [][]int
+	var incremental, full int
 	Diff[[]int]{
-		Steps: 10, Seed: seed, MaxBatch: maxBatch,
-		Gen: func(*rand.Rand) []int {
-			generated++
-			scratch[0] = generated
+		Steps: steps, Every: every, Seed: seed, MaxBatch: maxBatch,
+		Gen: func(r *rand.Rand) []int {
+			const values = 1024
+			scratch[0] = r.IntN(values)
+			generated = append(generated, scratch[0])
 			return scratch[:]
 		},
+		Clone: slices.Clone[[]int],
 		Incremental: func(batch [][]int) {
 			for _, change := range batch {
+				incremental += change[0]
 				change[0] = -1
 			}
+			clear(batch)
 		},
-		Full:    func(batch [][]int) { retained = append(retained, batch...) },
-		Clone:   slices.Clone[[]int],
-		Compare: func() error { return nil },
+		Full: func(batch [][]int) {
+			if len(batch) < 1 || len(batch) > maxBatch {
+				t.Fatal("batch size", len(batch))
+			}
+			values := make([]int, len(batch))
+			for i, change := range batch {
+				if len(change) != 1 || change[0] < 0 {
+					t.Fatal("incremental callback changed full input")
+				}
+				values[i] = change[0]
+				full += change[0]
+			}
+			batches = append(batches, values)
+			retained = append(retained, batch...)
+		},
+		Compare: func() error {
+			checks = append(checks, len(batches))
+			if incremental != full {
+				return errIndex
+			}
+			return nil
+		},
 	}.Run(t)
-	for i, got := range retained {
-		if got[0] != i+1 {
-			t.Fatalf("change %d = %d, want %d", i, got[0], i+1)
+	var want []int
+	for i := 1; i <= steps; i++ {
+		if i%every == 0 || i == steps {
+			want = append(want, i)
 		}
+	}
+	if len(batches) != steps || !slices.Equal(checks, want) {
+		t.Fatalf("steps=%d checks=%v, want %d %v", len(batches), checks, steps, want)
+	}
+	if !slices.EqualFunc(retained, generated, func(c []int, v int) bool { return len(c) == 1 && c[0] == v }) {
+		t.Fatalf("retained %v, generated %v", retained, generated)
+	}
+	return batches
+}
+
+// Avoid accumulating a seed log entry for each benchmark iteration.
+type quietBenchmark struct{ *testing.B }
+
+func (quietBenchmark) Logf(string, ...any) {}
+
+func BenchmarkDiff(b *testing.B) {
+	const values = 1024
+	b.ReportAllocs()
+	for b.Loop() {
+		var incremental, full int
+		Diff[int]{
+			Seed: 7, Steps: 64, MaxBatch: 4, Every: 7,
+			Gen: func(r *rand.Rand) int { return r.IntN(values) },
+			Incremental: func(batch []int) {
+				for _, v := range batch {
+					incremental += v
+				}
+			},
+			Full: func(batch []int) {
+				for _, v := range batch {
+					full += v
+				}
+			},
+			Compare: func() error {
+				if incremental != full {
+					return errIndex
+				}
+				return nil
+			},
+		}.Run(quietBenchmark{b})
 	}
 }
