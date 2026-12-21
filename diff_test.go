@@ -200,7 +200,7 @@ func checkDiffClones(t *testing.T, seed uint64, steps, every, maxBatch int) [][]
 // Avoid accumulating a seed log entry for each benchmark iteration.
 type quietBenchmark struct{ *testing.B }
 
-func (quietBenchmark) Logf(string, ...any) {}
+func (quietBenchmark) Logf(_ string, _ ...any) {}
 
 func BenchmarkDiff(b *testing.B) {
 	const values = 1024
