@@ -115,3 +115,44 @@ func TestDiffDefaultsAndValidation(t *testing.T) {
 		t.Fatal("invalid input ran callbacks")
 	}
 }
+
+func TestDiffClonesReusedGeneratorStorage(t *testing.T) {
+	checkDiffClones(t, 0, 4)
+}
+
+func FuzzDiffClones(f *testing.F) {
+	f.Add(uint64(0), uint8(3))
+	f.Add(uint64(313), uint8(7))
+	f.Fuzz(func(t *testing.T, seed uint64, width uint8) {
+		const maxBatch = 8
+		checkDiffClones(t, seed, 1+int(width)%maxBatch)
+	})
+}
+
+func checkDiffClones(t *testing.T, seed uint64, maxBatch int) {
+	t.Helper()
+	var generated int
+	var scratch [1]int
+	var retained [][]int
+	Diff[[]int]{
+		Steps: 10, Seed: seed, MaxBatch: maxBatch,
+		Gen: func(*rand.Rand) []int {
+			generated++
+			scratch[0] = generated
+			return scratch[:]
+		},
+		Incremental: func(batch [][]int) {
+			for _, change := range batch {
+				change[0] = -1
+			}
+		},
+		Full:    func(batch [][]int) { retained = append(retained, batch...) },
+		Clone:   slices.Clone[[]int],
+		Compare: func() error { return nil },
+	}.Run(t)
+	for i, got := range retained {
+		if got[0] != i+1 {
+			t.Fatalf("change %d = %d, want %d", i, got[0], i+1)
+		}
+	}
+}

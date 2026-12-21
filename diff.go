@@ -20,8 +20,8 @@ type Diff[C any] struct {
 	Full        func([]C)
 	// Compare reports the first discrepancy between the states.
 	Compare func() error
-	// Clone optionally deep-copies each change for Incremental before either
-	// implementation sees the batch. A nil Clone copies C by assignment.
+	// Clone optionally deep-copies each change for both implementations
+	// before the next Gen call. A nil Clone copies C by assignment.
 	Clone func(C) C
 	// Seed selects the sequence. Every value, including zero, is reproducible.
 	Seed uint64
@@ -59,16 +59,7 @@ func (d Diff[C]) Run(tb testing.TB) {
 	const goldenRatio64 = 0x9e3779b97f4a7c15
 	r := rand.New(rand.NewPCG(d.Seed, d.Seed^goldenRatio64)) //nolint:gosec // Replaying changes requires a seeded generator.
 	for i := range d.Steps {
-		batch := make([]C, 1+r.IntN(d.MaxBatch))
-		for j := range batch {
-			batch[j] = d.Gen(r)
-		}
-		inc := slices.Clone(batch)
-		if d.Clone != nil {
-			for j, c := range batch {
-				inc[j] = d.Clone(c)
-			}
-		}
+		batch, inc := d.batch(r)
 		d.Incremental(inc)
 		d.Full(batch)
 		step := i + 1
@@ -78,4 +69,20 @@ func (d Diff[C]) Run(tb testing.TB) {
 			}
 		}
 	}
+}
+
+func (d Diff[C]) batch(r *rand.Rand) ([]C, []C) {
+	batch := make([]C, 1+r.IntN(d.MaxBatch))
+	if d.Clone == nil {
+		for j := range batch {
+			batch[j] = d.Gen(r)
+		}
+		return batch, slices.Clone(batch)
+	}
+	inc := make([]C, len(batch))
+	for j := range batch {
+		change := d.Gen(r)
+		batch[j], inc[j] = d.Clone(change), d.Clone(change)
+	}
+	return batch, inc
 }

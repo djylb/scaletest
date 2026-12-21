@@ -69,14 +69,18 @@ func sample(op func(), s Sampling) Cost {
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	start := time.Now()
-	var calls int64
+	calls := s.Runs
 	var elapsed time.Duration
-	for {
-		op()
-		calls++
+	if calls > 0 {
+		for range calls {
+			op()
+		}
 		elapsed = time.Since(start)
-		if calls == s.Runs || (s.Runs == 0 && elapsed >= s.MinTime) {
-			break
+	} else {
+		for elapsed < s.MinTime {
+			op()
+			calls++
+			elapsed = time.Since(start)
 		}
 	}
 	runtime.ReadMemStats(&after)
