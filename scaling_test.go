@@ -185,3 +185,19 @@ func TestSerialMeasurements(t *testing.T) {
 		t.Run("serial child", rejected)
 	})
 }
+
+// Work that only some rounds see does not count.
+func TestRoundsKeepLowest(t *testing.T) {
+	var kept [][]byte
+	calls := 0
+	op := func() {
+		if calls++; calls <= 4 { // the first round
+			kept = append(kept, make([]byte, 64<<10))
+		}
+	}
+	c := Measure(t, op, Sampling{Runs: 4, Rounds: 3})
+	if c.Calls != 12 || c.Bytes >= 64<<10 {
+		t.Fatalf("%+v", c)
+	}
+	runtime.KeepAlive(kept)
+}

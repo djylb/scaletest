@@ -8,7 +8,7 @@ import (
 )
 
 // Cost holds the mean allocations, allocated bytes and elapsed time per
-// call, and the total number of calls in the sample.
+// call, each of its lowest round, and the total number of calls.
 type Cost struct {
 	Allocs, Bytes float64
 	Time          time.Duration
@@ -16,20 +16,25 @@ type Cost struct {
 }
 
 // Sampling selects how many times a measured operation runs. At most one
-// field may be positive. The zero value samples for at least 50ms.
+// of MinTime and Runs may be positive. The zero value samples for at least
+// 50ms.
 type Sampling struct {
 	// MinTime repeats the operation until this interval has elapsed.
 	MinTime time.Duration
 	// Runs selects an exact number of calls.
 	Runs int64
+	// Rounds repeats the sample and keeps the lowest of each cost. The
+	// counters are those of the process, so work in the background can only
+	// add to a round. Zero is one round.
+	Rounds int
 }
 
 const defaultMinTime = 50 * time.Millisecond
 
 func (s Sampling) resolve(tb testing.TB) Sampling {
 	tb.Helper()
-	if s.MinTime < 0 || s.Runs < 0 || s.MinTime > 0 && s.Runs > 0 {
-		tb.Fatal("scaletest: Sampling MinTime and Runs must be nonnegative and cannot both be set")
+	if s.MinTime < 0 || s.Runs < 0 || s.Rounds < 0 || s.MinTime > 0 && s.Runs > 0 {
+		tb.Fatal("scaletest: Sampling fields must be nonnegative and MinTime and Runs cannot both be set")
 	}
 	if s.MinTime == 0 && s.Runs == 0 {
 		s.MinTime = defaultMinTime
@@ -63,8 +68,18 @@ func serial(tb testing.TB) {
 	tb.Setenv(key, os.Getenv(key))
 }
 
-// sample requires a resolved Sampling: exactly one field positive.
+// sample requires a resolved Sampling: exactly one of MinTime and Runs positive.
 func sample(op func(), s Sampling) Cost {
+	low := round(op, s)
+	for range s.Rounds - 1 {
+		c := round(op, s)
+		low.Allocs, low.Bytes, low.Time = min(low.Allocs, c.Allocs), min(low.Bytes, c.Bytes), min(low.Time, c.Time)
+		low.Calls += c.Calls
+	}
+	return low
+}
+
+func round(op func(), s Sampling) Cost {
 	runtime.GC()
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
